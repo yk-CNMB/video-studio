@@ -10,3 +10,4 @@ media/
 dist/
 deployment.toml
 studio_local.py
+bin/

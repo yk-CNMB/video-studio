@@ -18,14 +18,7 @@ from db import initialize
 def disk(tmp_path,monkeypatch):
     folder=tmp_path/"work"
     folder.mkdir()
-    @contextmanager
-    def directory():
-        fd=os.open(folder,os.O_DIRECTORY)
-        try:
-            yield fd
-        finally:
-            os.close(fd)
-    monkeypatch.setattr(workspace,"directory",directory)
+    monkeypatch.setattr(workspace,"MOUNT",folder)
     monkeypatch.setattr(workspace,"status",lambda *a:{"ready":True})
     path=tmp_path/"test.db"
     initialize(path)

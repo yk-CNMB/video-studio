@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import storage
 import re
 
 import media8
@@ -11,7 +12,7 @@ import workspace
 def digest(name):
     media8.safe(name)
     with workspace.directory() as root:
-        with os.fdopen(os.open(name,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=root),"rb") as src:
+        with os.fdopen(storage.open(name,os.O_RDONLY|storage.NOFOLLOW,dir_fd=root),"rb") as src:
             return hashlib.file_digest(src,"sha256").hexdigest()
 
 
@@ -116,7 +117,8 @@ def join(path,recipe,attempt):
         name=part["file"]
         if digest(name)!=part["digest"]:
             raise ValueError("shot digest mismatch")
-        manifest.append(f"file 'file:/work/{name}'\nduration {part['ms']/1000:.3f}\n")
+        prefix = "" if os.name == "nt" else "/work/"
+        manifest.append(f"file 'file:{prefix}{name}'\nduration {part['ms']/1000:.3f}\n")
     args=["-protocol_whitelist","file,pipe","-f","concat","-safe","0","-i","pipe:0",
           "-map","0:v:0","-map","0:a:0","-c:v","copy"]
     if attempt==1:

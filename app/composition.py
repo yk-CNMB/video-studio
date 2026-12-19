@@ -1,6 +1,6 @@
 import asset_names
 """Persist immutable shot and episode recipes. Only explicit confirmation changes the master."""
-import fcntl
+import storage
 import json
 import subprocess
 
@@ -126,7 +126,7 @@ def validate(db,row):
 
 def run(path,cid):
     with path.with_suffix(".db.compose.lock").open("a") as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        storage.lock(lock)
         row=read(path,cid)
         if row["state"]!="pending":
             return row["state"]
@@ -162,7 +162,7 @@ def run(path,cid):
                     if unlimited and report.get("filename"):
                         import workspace,os
                         with workspace.directory() as root:
-                            os.unlink(report["filename"],dir_fd=root)
+                            storage.unlink(report["filename"],dir_fd=root)
                         return "retry_checks"
                     if unlimited or attempt>=row["ceiling"]:
                         db.execute("UPDATE compositions SET state='hold' WHERE id=?",(cid,))

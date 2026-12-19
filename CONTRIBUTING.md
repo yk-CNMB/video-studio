@@ -2,6 +2,8 @@
 
 欢迎提交错误复现、提示词对比和代码改动。请先阅读 [运行条件](README.md#快速开始) 和 [安全说明](SECURITY.md)。
 
+后端在 `app/`，前端在 `web/`，数据库迁移在 `migrations/`，测试在 `tests/`。运行 `python scripts/package.py` 从 Git 暂存区生成两个平台的下载包。
+
 ## 修改代码
 
 1. 从 main 创建分支。一次提交集中解决一个问题。
@@ -13,7 +15,7 @@
 .venv/bin/python -m pytest -q
 .venv/bin/python -m pip install playwright
 .venv/bin/python -m playwright install chromium
-.venv/bin/python browser_check.py
+.venv/bin/python tests/browser_check.py
 ```
 
 ## 代码入口

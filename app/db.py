@@ -4,7 +4,8 @@ import time
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
+SQL = ROOT / "migrations"
 log = logging.getLogger("uvicorn.error")
 
 
@@ -23,7 +24,7 @@ def connect(path):
 def initialize(path):
     with connect(path) as db:
         if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='shots'").fetchone():
-            db.executescript((ROOT / "schema.sql").read_text(encoding="utf-8"))
+            db.executescript((SQL / "schema.sql").read_text(encoding="utf-8"))
         version = db.execute("PRAGMA user_version").fetchone()[0]
         migrations = {2: "002_jobs.sql", 3: "003_operations.sql", 4: "004_story.sql",
                       5: "005_render.sql", 6: "006_sources.sql", 7: "007_tools.sql",
@@ -41,7 +42,7 @@ def initialize(path):
                 db.backup(dest)
                 if dest.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                     raise RuntimeError("Invalid backup")
-            sql = (ROOT / filename).read_text(encoding="utf-8")
+            sql = (SQL / filename).read_text(encoding="utf-8")
             db.executescript("BEGIN IMMEDIATE;\n" + sql)
             if db.execute("PRAGMA foreign_key_check").fetchone() or db.execute(
                     "PRAGMA integrity_check").fetchone()[0] != "ok":

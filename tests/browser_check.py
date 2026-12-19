@@ -5,6 +5,8 @@ import threading
 import time
 import uvicorn
 from playwright.sync_api import sync_playwright
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 from portal import console
 
 

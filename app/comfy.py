@@ -1,7 +1,7 @@
 import asset_names
 """Opt-in local adapter. One polling cycle per invocation, no background startup."""
 import asyncio
-import fcntl
+import storage
 import json
 import time
 from generation import comfy_endpoint as endpoint
@@ -226,7 +226,7 @@ async def cycle(session,path,host=None,shot=None):
 async def tick(path,shot=None):
     with path.with_suffix(".db.render.lock").open("a") as lock:
         try:
-            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            storage.lock(lock)
         except BlockingIOError:
             return "busy"
         try:
@@ -277,7 +277,7 @@ async def upload_file(host,name,digest):
     if not re.fullmatch(asset_names.STEM+r"\.(png|jpg|webp)", name) or not digest:
         raise ValueError("unverified local image")
     with workspace.directory() as root:
-        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=root)
+        fd = storage.open(name, os.O_RDONLY | storage.NOFOLLOW, dir_fd=root)
         with os.fdopen(fd,"rb") as src:
             if hashlib.file_digest(src,"sha256").hexdigest() != digest:
                 raise ValueError("reference changed")

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import storage
 import subprocess
 from uuid import uuid4
 
@@ -10,16 +11,28 @@ from db import connect, settings
 
 
 def probe(fd):
-    result = subprocess.run([
-        "bwrap", "--unshare-all", "--die-with-parent", "--new-session",
-        "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-        "--ro-bind", "/etc/alternatives", "/etc/alternatives",
-        "--ro-bind", "/etc/ld.so.cache", "/etc/ld.so.cache",
-        "--dev", "/dev", "--tmpfs", "/tmp",
-        "--ro-bind", f"/proc/self/fd/{fd}", "/input", "--clearenv", "--",
-        "/usr/bin/ffprobe", "-v", "error", "-protocol_whitelist", "file",
-        "-show_entries", "stream=codec_type,width,height:format=format_name,duration",
-        "-of", "json", "/input"], pass_fds=(fd,), capture_output=True, timeout=30, check=True)
+    if os.name == "nt":
+        import msvcrt
+        from ctypes import WinDLL, create_unicode_buffer, get_last_error, WinError, c_void_p
+        buf = create_unicode_buffer(32768)
+        size = WinDLL("kernel32", use_last_error=True).GetFinalPathNameByHandleW(
+            c_void_p(msvcrt.get_osfhandle(fd)), buf, len(buf), 0)
+        if not 0 < size < len(buf):
+            raise WinError(get_last_error())
+        result = workspace.sandbox(["ffprobe", "-v", "error", "-protocol_whitelist", "file",
+            "-show_entries", "stream=codec_type,width,height:format=format_name,duration",
+            "-of", "json", buf.value], capture=True)
+    else:
+        result = subprocess.run([
+            "bwrap", "--unshare-all", "--die-with-parent", "--new-session",
+            "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+            "--ro-bind", "/etc/alternatives", "/etc/alternatives",
+            "--ro-bind", "/etc/ld.so.cache", "/etc/ld.so.cache",
+            "--dev", "/dev", "--tmpfs", "/tmp",
+            "--ro-bind", f"/proc/self/fd/{fd}", "/input", "--clearenv", "--",
+            "/usr/bin/ffprobe", "-v", "error", "-protocol_whitelist", "file",
+            "-show_entries", "stream=codec_type,width,height:format=format_name,duration",
+            "-of", "json", "/input"], pass_fds=(fd,), capture_output=True, timeout=30, check=True)
     data = json.loads(result.stdout)
     if not any(s.get("codec_type")=="video" and s.get("width") and s.get("height")
                for s in data["streams"]):
@@ -42,7 +55,7 @@ def ingest(path, stream, size, episode, *, shot_no=None, entity=None, purpose="i
     tmp = uid + ".tmp"
     with workspace.directory() as root:
         digest = hashlib.sha256()
-        fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=root)
+        fd = storage.open(tmp, os.O_CREAT | os.O_EXCL | os.O_RDWR | storage.NOFOLLOW, 0o600, dir_fd=root)
         owned = tmp
         try:
             with os.fdopen(fd, "w+b") as output:
@@ -90,10 +103,10 @@ def ingest(path, stream, size, episode, *, shot_no=None, entity=None, purpose="i
                         if entry=="3":
                             import video
                             video.plan(db,row[0])
-                os.rename(tmp,name,src_dir_fd=root,dst_dir_fd=root)
+                storage.rename(tmp,name,src_dir_fd=root,dst_dir_fd=root)
                 owned = name
-                os.fsync(root)
+                storage.sync(root)
             return row[0]
         except Exception:
-            os.unlink(owned,dir_fd=root)
+            storage.unlink(owned,dir_fd=root)
             raise

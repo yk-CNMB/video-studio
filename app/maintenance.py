@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 import logging
 import os
+import storage
 from pathlib import Path
 import shutil
 import sqlite3
@@ -85,7 +86,7 @@ def inventory(path):
                     missing.append(cid)
                     continue
                 try:
-                    if not stat.S_ISREG(os.stat(name,dir_fd=root,follow_symlinks=False).st_mode):
+                    if not stat.S_ISREG(storage.stat(name,dir_fd=root,follow_symlinks=False).st_mode):
                         missing.append(cid)
                 except FileNotFoundError:
                     missing.append(cid)

@@ -1,5 +1,6 @@
 """Publish readable filenames on the same filesystem without overwriting existing files."""
 import os
+import storage
 import re
 from contextlib import contextmanager
 from pathlib import Path
@@ -22,9 +23,9 @@ def publication():
             raise ValueError("素材命名不合法")
         new+=Path(original).suffix
         with workspace.directory() as root:
-            os.link(original,new,src_dir_fd=root,dst_dir_fd=root,follow_symlinks=False)
+            storage.link(original,new,src_dir_fd=root,dst_dir_fd=root,follow_symlinks=False)
             changes.append((original,new))
-            os.fsync(root)
+            storage.sync(root)
         if master_revision is None:
             db.execute("UPDATE asset_versions SET file_path=? WHERE id=?",(new,aid))
         return new
@@ -37,6 +38,6 @@ def publication():
             with workspace.directory() as root:
                 for old,new in changes:
                     try:
-                        os.unlink(old if committed else new,dir_fd=root)
+                        storage.unlink(old if committed else new,dir_fd=root)
                     except FileNotFoundError:
                         pass

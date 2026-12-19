@@ -8,12 +8,15 @@ from pathlib import Path
 
 
 
-MOUNT=Path(os.environ.get("STUDIO_MEDIA",Path(__file__).parent/"media")).resolve()
+MOUNT=Path(os.environ.get("STUDIO_MEDIA",Path(__file__).resolve().parents[1]/"media")).resolve()
 
 
 @contextmanager
 def directory(create=False):
     MOUNT.mkdir(mode=0o700,parents=True,exist_ok=True)
+    if os.name == "nt":
+        yield MOUNT
+        return
     fd=os.open(MOUNT,os.O_DIRECTORY|os.O_NOFOLLOW|os.O_RDONLY)
     try:
         yield fd
@@ -27,9 +30,12 @@ def status(path, cfg, required=0):
     data = {"sd_ok": sd_ok, "ready": False, "state": "unavailable"}
     try:
         with directory() as fd:
-            fs = os.fstatvfs(fd)
-            free = fs.f_bavail * fs.f_frsize
-            total = fs.f_blocks * fs.f_frsize
+            if os.name == "nt":
+                total, _, free = shutil.disk_usage(fd)
+            else:
+                fs = os.fstatvfs(fd)
+                free = fs.f_bavail * fs.f_frsize
+                total = fs.f_blocks * fs.f_frsize
             if not total:
                 return data
             used = 100 * (total - free + required) / total
@@ -45,6 +51,14 @@ def status(path, cfg, required=0):
 
 def sandbox(args, *, capture=False, timeout=30, stdin=None):
     with directory() as fd:
+        if os.name == "nt":
+            if args[0] not in ("ffmpeg", "ffprobe"):
+                raise ValueError("Unexpected media tool")
+            exe = shutil.which(args[0]+".exe", path=os.environ["PATH"])
+            if not exe:
+                raise FileNotFoundError(args[0])
+            return subprocess.run([exe, *args[1:]], cwd=fd, check=True, timeout=timeout,
+                                  capture_output=capture, input=stdin)
         return subprocess.run([
             "bwrap", "--unshare-all", "--die-with-parent", "--new-session",
             "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",

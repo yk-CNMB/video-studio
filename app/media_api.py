@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import os
+import storage
 import re
 from uuid import uuid4
 
@@ -44,7 +45,7 @@ def save_image(path,sid,data):
         base=uuid4().hex
         tmp=base+".tmp"
         entry=tmp
-        fd=os.open(tmp,os.O_CREAT|os.O_EXCL|os.O_RDWR|os.O_NOFOLLOW,0o600,dir_fd=root)
+        fd=storage.open(tmp,os.O_CREAT|os.O_EXCL|os.O_RDWR|storage.NOFOLLOW,0o600,dir_fd=root)
         try:
             with os.fdopen(fd,"w+b") as f:
                 f.write(data)
@@ -55,9 +56,9 @@ def save_image(path,sid,data):
                 if kind!="image":
                     raise ValueError("返回的内容不是图片")
             name=base+"."+ext
-            os.rename(tmp,name,src_dir_fd=root,dst_dir_fd=root)
+            storage.rename(tmp,name,src_dir_fd=root,dst_dir_fd=root)
             entry=name
-            os.fsync(root)
+            storage.sync(root)
             with asset_names.publication() as publish, connect(path) as db:
                 db.execute("BEGIN IMMEDIATE")
                 aid=db.execute("""INSERT INTO asset_versions(shot_id,asset_type,version_no,file_path,sources_json)
@@ -67,7 +68,7 @@ def save_image(path,sid,data):
                 publish(db,aid,name)
             return f"asset/{aid}"
         except BaseException:
-            os.unlink(entry,dir_fd=root)
+            storage.unlink(entry,dir_fd=root)
             raise
 
 

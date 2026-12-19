@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import os
+import storage
 import re
 from uuid import uuid4
 
@@ -43,7 +44,7 @@ def frame(candidate):
     if not re.fullmatch(asset_names.STEM+r"\.(jpg|png|webp)",name):
         raise ValueError("无效首帧")
     with workspace.directory() as root:
-        with os.fdopen(os.open(name,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=root),"rb") as f:
+        with os.fdopen(storage.open(name,os.O_RDONLY|storage.NOFOLLOW,dir_fd=root),"rb") as f:
             if os.fstat(f.fileno()).st_size>20*1024**2:
                 raise ValueError("首帧超过 20 MB")
             data=f.read()

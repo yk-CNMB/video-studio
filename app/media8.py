@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import os
+import storage
 import re
 import stat
 from uuid import uuid4
@@ -16,7 +17,7 @@ def safe(name):
     if not re.fullmatch(asset_names.STEM+r"\.(mp4|mkv|webm|wav|flac|mp3|ogg)",name):
         raise ValueError("invalid media name")
     with workspace.directory() as root:
-        if not stat.S_ISREG(os.stat(name,dir_fd=root,follow_symlinks=False).st_mode):
+        if not stat.S_ISREG(storage.stat(name,dir_fd=root,follow_symlinks=False).st_mode):
             raise ValueError("regular files only")
     return name
 
@@ -44,15 +45,15 @@ def publish(path,args,ext,required,*,stdin=None):
             workspace.sandbox(["ffmpeg","-nostdin","-n","-loglevel","error","-filter_threads","1",
                 "-filter_complex_threads","1",*args,"-threads","1","-f",ext,tmp],
                 capture=True,timeout=600,stdin=stdin)
-            fd = os.open(tmp,os.O_NOFOLLOW | os.O_RDONLY,dir_fd=root)
+            fd = storage.open(tmp,storage.NOFOLLOW | os.O_RDWR,dir_fd=root)
             with os.fdopen(fd,"rb") as f:
                 os.fsync(fd)
                 sha = hashlib.file_digest(f,"sha256").hexdigest()
-            os.rename(tmp,name,src_dir_fd=root,dst_dir_fd=root)
-            os.fsync(root)
+            storage.rename(tmp,name,src_dir_fd=root,dst_dir_fd=root)
+            storage.sync(root)
         except Exception:
             try:
-                os.unlink(tmp,dir_fd=root)
+                storage.unlink(tmp,dir_fd=root)
             except FileNotFoundError:
                 pass
             raise

@@ -2,6 +2,7 @@ import asset_names
 import asyncio
 import json
 import os
+import storage
 import re
 import threading
 import time
@@ -165,13 +166,13 @@ def cleanup(path,cid):
                     raise ValueError("仍有引用，保留")
             with workspace.directory() as root:
                 import hashlib
-                fd=os.open(name,os.O_NOFOLLOW|os.O_RDONLY,dir_fd=root)
+                fd=storage.open(name,storage.NOFOLLOW|os.O_RDONLY,dir_fd=root)
                 with os.fdopen(fd,"rb") as f:
                     if hashlib.file_digest(f,"sha256").hexdigest()!=digest or not os.path.samestat(
-                            os.fstat(fd),os.stat(name,dir_fd=root,follow_symlinks=False)):
+                            os.fstat(fd),storage.stat(name,dir_fd=root,follow_symlinks=False)):
                         raise ValueError("清理前校验不匹配，保留")
-                    os.unlink(name,dir_fd=root)
-                    os.fsync(root)
+                storage.unlink(name,dir_fd=root)
+                storage.sync(root)
             state,error="deleted",None
         except (OSError,ValueError) as exc:
             state,error="failed",str(exc)

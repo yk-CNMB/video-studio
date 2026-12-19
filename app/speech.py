@@ -1,6 +1,7 @@
 """Adapt a trusted async WAV stream from the user's TTS engine to a workspace receipt."""
 import asyncio
 import os
+import storage
 from uuid import uuid4
 
 import workspace
@@ -20,7 +21,7 @@ class WaveTool:
         name=uuid4().hex+".wav"
         tmp=name+".tmp"
         with workspace.directory() as root:
-            fd=os.open(tmp,os.O_CREAT|os.O_EXCL|os.O_RDWR|os.O_NOFOLLOW,0o600,dir_fd=root)
+            fd=storage.open(tmp,os.O_CREAT|os.O_EXCL|os.O_RDWR|storage.NOFOLLOW,0o600,dir_fd=root)
             try:
                 with os.fdopen(fd,"w+b") as output:
                     async with asyncio.timeout(30 if source.family=="api" else None):
@@ -34,12 +35,12 @@ class WaveTool:
                         raise ValueError("expected WAV speech")
                     output.flush()
                     os.fsync(fd)
-                os.rename(tmp,name,src_dir_fd=root,dst_dir_fd=root)
-                os.fsync(root)
+                storage.rename(tmp,name,src_dir_fd=root,dst_dir_fd=root)
+                storage.sync(root)
                 return name
             except BaseException:
                 try:
-                    os.unlink(tmp,dir_fd=root)
+                    storage.unlink(tmp,dir_fd=root)
                 except FileNotFoundError:
                     pass
                 raise

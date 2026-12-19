@@ -1,6 +1,6 @@
 """One replayable audition step at a time; speech adapters return registered workspace basenames."""
 import asyncio
-import fcntl
+import storage
 import json
 
 import model_context
@@ -139,7 +139,7 @@ async def execute(path,r,d,tools):
 async def advance(path,aid,tools):
     with path.with_suffix(".db.audition.lock").open("a") as lock:
         try:
-            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            storage.lock(lock)
         except BlockingIOError:
             return "busy"
         r,d=casting.read(path,aid)

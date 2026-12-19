@@ -32,18 +32,33 @@
 
 ## 快速开始
 
-这个源码预览版面向 Linux。已在 Debian ARM64、Python 3.13 上做离线测试。浏览器可以运行在其他系统上。服务端依赖 Linux 文件描述符、文件锁和 Bubblewrap，当前不支持直接在 Windows 或 macOS 上运行完整流水线。
+| 系统 | 下载 | 启动方式 |
+| --- | --- | --- |
+| Windows 10/11 x64 | [下载 Windows ZIP](https://github.com/yk-CNMB/video-studio/releases/latest/download/Video-Studio-Windows.zip) | 解压后双击 `start.cmd` |
+| Linux（含树莓派 64 位系统） | [下载 Linux tar.gz](https://github.com/yk-CNMB/video-studio/releases/latest/download/Video-Studio-Linux.tar.gz) | 解压后运行 `./start.sh` |
 
-下载源码并解压，进入包含 `portal.py` 的项目根目录。在 Debian 上准备 Python 3.13，确保系统允许 Bubblewrap 使用用户命名空间。安装系统依赖后用普通用户启动服务。
+两个包共用同一套工作台。首次启动会联网创建虚拟环境并安装 Python 依赖，后续直接启动。请完整解压到自己的可写目录。安装包不含 Python、FFmpeg、模型或密钥。源码仓库的两个入口放在 `scripts/`，发布包的入口放在解压后的顶层。
+
+### Windows
+
+1. 安装 64 位 [Python](https://www.python.org/downloads/windows/) 3.13 或 3.14，勾选 **Add Python to PATH**。
+2. 在终端执行 `winget install -e --id Gyan.FFmpeg.Essentials`，安装后重新打开终端。也可以将 `ffmpeg.exe` 和 `ffprobe.exe` 放入解压目录下的 `bin` 文件夹。
+3. 在 NTFS 磁盘上双击 `start.cmd`，保持窗口开启。Windows 直接运行 FFmpeg，没有 Linux 的 Bubblewrap 沙箱，请仅使用可信素材和工作流。
+
+### Linux
+
+以 Debian 和 Python 3.13 为例，确保允许普通用户使用 Bubblewrap 用户命名空间。
 
 ```sh
 sudo apt install ffmpeg bubblewrap python3-venv
-python3.13 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m uvicorn portal:app --host 127.0.0.1 --port 8765 --workers 1
+tar -xzf Video-Studio-Linux.tar.gz
+cd Video-Studio-Linux
+./start.sh
 ```
 
-打开 [工作台](http://127.0.0.1:8765/)。没有登录口令，默认仅本机访问。局域网使用前请自行限制访问来源。不要直接暴露给公网。可访问界面的人能够修改配置、调用已授权的服务和删除项目。
+如果 8765 端口已被占用，可在 Linux 下运行 `STUDIO_PORT=8876 ./start.sh`，或在 Windows 命令提示符中先执行 `set STUDIO_PORT=8876` 再运行 `start.cmd`，按窗口显示的地址访问。
+
+两种系统均可用 Ctrl+C 停止服务。打开 [工作台](http://127.0.0.1:8765/)。没有登录口令，默认仅本机访问。局域网使用前请自行限制访问来源。不要直接暴露给公网。可访问界面的人能够修改配置、调用已授权的服务和删除项目。
 
 ## 第一次制作
 
@@ -81,7 +96,7 @@ python3.13 -m venv .venv
 
 ## 数据与分发
 
-全新目录启动后自动创建 studio.db、studio.db.local/ 和 media/。可在启动前设置 STUDIO_MEDIA 为独立的可写目录。使用支持硬链接的 Linux 文件系统，保留至少 2 GiB 可用空间。每个实例使用独立媒体目录。本版本适合全新安装，不要覆盖旧实例或直接复制旧数据库。
+全新目录启动后自动创建 studio.db、studio.db.local/ 和 media/。可在启动前设置 STUDIO_MEDIA 为独立的可写目录。使用支持硬链接的文件系统（如 NTFS 或 ext4），保留至少 2 GiB 可用空间。每个实例使用独立媒体目录。本版本适合全新安装，不要覆盖旧实例或直接复制旧数据库。
 
 密钥文件保存在服务端，备份与日志也可能包含敏感内容。分发时只打包干净 Git 提交，不要压缩运行目录。使用者自行确认模型、工作流、素材和依赖的授权。本项目源码采用 [MIT 许可证](LICENSE)。
 
@@ -95,13 +110,15 @@ python3.13 -m venv .venv
 
 ## 离线验证
 
+以下命令供源码仓库开发使用。发布包省略测试和开发工具。
+
 ```sh
 .venv/bin/python -m pytest -q
 ```
 
-测试使用临时数据库、模拟模型、测试图与声音，不访问真实生成服务。可选浏览器检查需另装 Playwright 和 Chromium，执行 browser_check.py。
+测试使用临时数据库、模拟模型、测试图与声音，不访问真实生成服务。可选浏览器检查需另装 Playwright 和 Chromium，执行 tests/browser_check.py。
 
-提示词规则位于 prompt_rules.py。设计参考 [OpenAI 图像提示指南](https://developers.openai.com/api/docs/guides/image-prompting)，重点是主体、构图、约束与局部修改时需要保留的特征。
+提示词规则位于 app/prompt_rules.py。设计参考 [OpenAI 图像提示指南](https://developers.openai.com/api/docs/guides/image-prompting)，重点是主体、构图、约束与局部修改时需要保留的特征。
 
 
 ## 提示词适配参考

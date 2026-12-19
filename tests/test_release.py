@@ -58,7 +58,6 @@ def test_runner_up(tmp_path,both_bad):
         assert tuple(db.execute("SELECT phase,round,ceiling,best FROM image_runs").fetchone())==("generate",13,15,1)
 
 
-@pytest.mark.skipif(os.name!="posix",reason="Linux media storage")
 def test_readable_file(tmp_path,monkeypatch):
     path=tmp_path/"test.db"
     setup(path)
@@ -127,7 +126,6 @@ def test_prompt_families():
         assert label in result and "negative 必须为空" in result
 
 
-@pytest.mark.skipif(os.name!="posix",reason="Linux worker")
 def test_audio_continues():
     from dubbing import next_take
     data=dict(take=1,round=100)
@@ -139,7 +137,7 @@ def test_audio_continues():
 
 def test_existing_history_survives_migration(tmp_path):
     import sqlite3
-    from db import ROOT
+    from db import SQL as ROOT
     path=tmp_path/"v26.db"
     db=sqlite3.connect(path)
     try:

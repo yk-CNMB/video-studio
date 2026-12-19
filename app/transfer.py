@@ -1,5 +1,5 @@
 """Resume only for the same strong ETag. Keep partial bytes on the verified disk."""
-import fcntl
+import storage
 import hashlib
 import json
 import os
@@ -14,17 +14,17 @@ from db import settings
 def publish(root, tmp, name):
     # Never replace an unrelated file. Only the single render worker publishes.
     try:
-        os.stat(name,dir_fd=root,follow_symlinks=False)
+        storage.stat(name,dir_fd=root,follow_symlinks=False)
     except FileNotFoundError:
-        os.rename(tmp,name,src_dir_fd=root,dst_dir_fd=root)
-        os.fsync(root)
+        storage.rename(tmp,name,src_dir_fd=root,dst_dir_fd=root)
+        storage.sync(root)
         return
     raise FileExistsError(name)
 
 
 def recover_file(root, key, kind, total):
     try:
-        fd = os.open(key+".receipt",os.O_RDONLY|os.O_NOFOLLOW,dir_fd=root)
+        fd = storage.open(key+".receipt",os.O_RDONLY|storage.NOFOLLOW,dir_fd=root)
     except FileNotFoundError:
         return None
     with os.fdopen(fd,"rb") as receipt:
@@ -33,7 +33,7 @@ def recover_file(root, key, kind, total):
         raise ValueError("invalid receipt")
     name = key+"."+meta["ext"]
     try:
-        fd = os.open(name,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=root)
+        fd = storage.open(name,os.O_RDONLY|storage.NOFOLLOW,dir_fd=root)
     except FileNotFoundError:
         return None
     with os.fdopen(fd,"rb") as data:
@@ -62,7 +62,8 @@ def plan(status, headers, offset, total, tag):
 
 def check_file(handle, kind, expected):
     handle.flush()
-    os.fsync(handle.fileno())
+    if handle.writable():
+        os.fsync(handle.fileno())
     handle.seek(0)
     digest = hashlib.file_digest(handle,"sha256").hexdigest()
     if digest != expected:
@@ -99,9 +100,9 @@ async def download(session, path, item, params, *, url=None, auth=None):
         found = recover_file(root,key,kind,total)
         if found:
             return renders.complete(path,item,*found,total,publish_file=True)
-        fd = os.open(tmp,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600,dir_fd=root)
+        fd = storage.open(tmp,os.O_CREAT|os.O_RDWR|storage.NOFOLLOW,0o600,dir_fd=root)
         with os.fdopen(fd,"r+b") as output:
-            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            storage.lock(fd)
             offset = output.seek(0,2)
             if not tag or offset > total:
                 output.truncate(0)
@@ -137,12 +138,14 @@ async def download(session, path, item, params, *, url=None, auth=None):
             ext,sha = check_file(output,kind,digest.hexdigest())
             name = key+"."+ext
             receipt = key+".receipt.tmp"
-            note = os.open(receipt,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600,dir_fd=root)
+            note = storage.open(receipt,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|storage.NOFOLLOW,0o600,dir_fd=root)
             with os.fdopen(note,"w") as f:
                 json.dump({"ext":ext,"sha":sha},f)
                 f.flush()
                 os.fsync(note)
-            os.replace(receipt,key+".receipt",src_dir_fd=root,dst_dir_fd=root)
-            os.fsync(root)
+            storage.replace(receipt,key+".receipt",src_dir_fd=root,dst_dir_fd=root)
+            storage.sync(root)
+            if os.name == 'nt':
+                output.close()  # NTFS requires the source handle closed before rename.
             publish(root,tmp,name)
             return renders.complete(path,item,name,sha,total,publish_file=True)

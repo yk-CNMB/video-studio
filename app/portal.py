@@ -3,6 +3,7 @@ import asyncio
 from contextlib import asynccontextmanager, suppress
 from ipaddress import IPv4Address
 import os
+import storage
 from pathlib import Path
 import re
 import shutil
@@ -76,7 +77,7 @@ def stream(name, request):
     if not name or Path(name).name!=name or Path(name).suffix.lower() not in mime:
         raise HTTPException(404)
     with workspace.directory() as root:
-        fd = os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=root)
+        fd = storage.open(name,os.O_RDONLY|storage.NOFOLLOW|storage.NONBLOCK,dir_fd=root)
     file = os.fdopen(fd,"rb")
     meta = os.fstat(fd)
     size = meta.st_size
@@ -184,7 +185,7 @@ def console(path=ROOT/"studio.db"):
             if request.headers.get("x-studio")!="1" or request.headers.get("origin",str(request.base_url).rstrip("/"))!=str(request.base_url).rstrip("/"):
                 return Response(status_code=403)
         if url in files:
-            response = FileResponse(ROOT/files[url])
+            response = FileResponse(ROOT/"web"/files[url])
         else:
             response = await call_next(request)
         response.headers["Cache-Control"]="no-store"
