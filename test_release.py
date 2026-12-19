@@ -90,3 +90,77 @@ def test_user_workflow(tmp_path):
             ip="127.0.0.1",port=8188,values={},name="fixture"))
         assert result.is_success,result.text
         assert client.get("/tools").json()["nodes"][0]["address"]=="127.0.0.1"
+
+
+def test_unbounded_rounds_and_recovery(tmp_path):
+    import steps
+    path=tmp_path/"test.db"
+    r,d=setup(path)
+    with connect(path) as db:
+        db.execute("INSERT INTO projects(title) VALUES('sample')")
+        db.execute("INSERT INTO episodes(id,project_id,seq,title,body) VALUES('test',1,1,'test','test')")
+        db.execute("UPDATE shots SET project_id=1,story_episode='test'")
+        db.execute("""INSERT INTO step_config VALUES(1,NULL,'2',1,'{"limit_rounds":false}')""")
+        assert not steps.limited(db,1,"2")
+        db.execute("""INSERT INTO asset_versions(shot_id,asset_type,version_no,file_path,prompt)
+                      VALUES(1,'image',1,'first','{"positive":"test"}')""")
+        d["images"]=[1]
+        r["round"]=100
+        assert check(db,r,d,True)=="generate"
+        assert r["round"]==101
+        db.execute("UPDATE image_runs SET round=101,phase='generate',best=1,data=?",(json.dumps(d),))
+    r,d=quality.read(path,1)
+    with connect(path) as db:
+        db.execute("""INSERT INTO asset_versions(shot_id,asset_type,version_no,file_path,prompt)
+                      VALUES(1,'image',2,'second','{"positive":"test"}')""")
+        d["images"]=[2]
+        assert check(db,r,d,False)=="passed"
+        db.execute("""INSERT INTO step_config VALUES(1,1,'2',1,'{"limit_rounds":true}')""")
+        assert steps.limited(db,1,"2")
+
+
+def test_prompt_families():
+    from prompt_rules import visual_guide
+    for model,label in [("anima15","Anima"),("NAI4.5","NovelAI"),("flux.1","FLUX"),
+                        ("sdxl-base","SDXL"),("animation-unknown","未知模型")]:
+        result=visual_guide(dict(model=model,platform="ComfyUI",inputs=["positive"]))
+        assert label in result and "negative 必须为空" in result
+
+
+@pytest.mark.skipif(os.name!="posix",reason="Linux worker")
+def test_audio_continues():
+    from dubbing import next_take
+    data=dict(take=1,round=100)
+    assert next_take(dict(unlimited=True,ceiling=4),data,False,"too long")=="speak"
+    assert data["round"]==101 and data["take"]==1
+    assert next_take(dict(unlimited=True,ceiling=4),data,True,"ok")=="speak"
+    assert data["take"]==2
+
+
+def test_existing_history_survives_migration(tmp_path):
+    import sqlite3
+    from db import ROOT
+    path=tmp_path/"v26.db"
+    db=sqlite3.connect(path)
+    try:
+        db.executescript((ROOT/"schema.sql").read_text(encoding="utf8"))
+        for migration in sorted(ROOT.glob("[0-9][0-9][0-9]_*.sql")):
+            if int(migration.name[:3])<=26:
+                db.executescript(migration.read_text(encoding="utf8"))
+        db.execute("""INSERT INTO shots(episode_id,shot_no,status,input_type,input_source)
+                    VALUES('test',1,'IMAGE_PENDING','text','test')""")
+        db.execute("""INSERT INTO image_runs(shot,phase,round,ceiling,data)
+                    VALUES(1,'generate',4,4,'{}')""")
+        db.execute("""INSERT INTO qc_reviews(run,revision,round,step,inputs,result)
+                    VALUES(1,1,1,'check','{}','{}')""")
+        before=db.execute("SELECT COUNT(*) FROM step_logs").fetchone()[0]
+        db.commit()
+    finally:
+        db.close()
+    initialize(path)
+    with connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0]>=27
+        assert db.execute("SELECT count(*) FROM qc_reviews WHERE run=1").fetchone()[0]==1
+        assert db.execute("SELECT count(*) FROM step_logs").fetchone()[0]==before
+        db.execute("UPDATE image_runs SET round=101")
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()

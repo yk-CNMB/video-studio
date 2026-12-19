@@ -27,7 +27,14 @@ python3 -m venv .venv
 
 ## 审查与命名
 
-分镜、首帧、配音与总装的轮数可以分别设置为 2–100，默认 4。配音控制每个候选的重试次数，总装控制硬检重试次数。视频保留三个候选。轮数限制不等于请求次数，一轮可以有多个模型调用。
+在步骤设置中选择“只改此镜头”或“修改整个项目”，然后设置“限制审查轮数”。默认开启，上限 4 轮，可改为 2–100 轮。单镜头配置优先。关闭后按以下规则继续，直到满足条件或人工暂停。
+
+- 分镜启用自动审查时，至少完成一次新旧稿对比，保留没有硬伤的胜者。如果启用人工确认，仍需确认。
+- 首帧完成首轮淘汰与后续挑战，有合格胜者时进入下一步。所有候选均有硬伤时继续修复。
+- 配音在单个候选超时或听审有硬伤时继续重试。总装在成片硬检失败后分次重试，可以暂停。
+- 没有可用工具、接口故障、回复格式错误、磁盘不足、需要人工决策时仍可能等待或暂停。无限循环可能消耗大量费用和磁盘空间。最终成片仍需人工锁定。
+
+配音控制每个候选的重试次数，总装控制硬检重试次数。视频保留三个候选。轮数限制不等于请求次数，一轮可以有多个模型调用。
 
 首帧首轮先打淘汰赛。优胜图有硬伤时复查候补。两张都有问题时只选修复底图，不能标为合格。通过硬检的版本优先保留，之后由新图挑战。轮数用完仍无合格图时，查看具体证据，调高首帧上限后按播放继续，或改词重跑。
 
@@ -48,3 +55,13 @@ python3 -m venv .venv
 测试使用临时数据库、模拟模型、测试图与声音，不访问真实生成服务。可选浏览器检查需另装 Playwright 和 Chromium，执行 browser_check.py。
 
 提示词规则位于 prompt_rules.py。设计参考 [OpenAI 图像提示指南](https://developers.openai.com/api/docs/guides/image-prompting)，重点是主体、构图、约束与局部修改时需要保留的特征。
+
+
+## 提示词适配参考
+
+模型名称取自已选服务或工作流。按模型家族选择一组规则，未知型号使用通用写法。不自动下载模型，也不假设工作流支持独立负面词、角色分栏或特定权重语法。社区经验应以实际出图效果为准。
+
+- [Anima Prompt](https://github.com/Yu1Ko/Anima-Prompt/blob/main/references/anima-prompting.md) 的标签与自然语言组合。
+- [NAI 4.5 社区语法整理](https://github.com/WeissGoat/nai45-prompt-skill/blob/main/references/syntax.md) 的多角色分组。
+- [ComfyUI Agent Toolkit](https://github.com/Zambav/ComfyUI-Agent-Toolkit/blob/main/prompting-guides/flux-2-prompting-guide.md) 的自然语言构图实践。
+- [StableSwarmUI 社区讨论](https://github.com/Stability-AI/StableSwarmUI/issues/178) 对 SDXL 负面提示词的取舍。

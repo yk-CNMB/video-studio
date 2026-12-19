@@ -64,6 +64,8 @@ def advance(path, row, execute, action):
                        action(action="mix" if stage=="5" else "run",revision=row["edit_seq"]),
                        expected_version=row["version"])
     result = response["result"]
+    if result=="retry_checks":
+        return mode,"硬检未过，等待重新合成",10
     if result=="invalid":
         return 0,"模型回复校验未通过，已暂停，请查看报错",0
     if result=="disconnected":

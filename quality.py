@@ -7,6 +7,7 @@ from pydantic import Field
 import direction
 import story
 from db import connect
+from steps import limited
 from toolchain import canonical
 
 CHECKS = ("reference","physics","anatomy","atmosphere")
@@ -68,7 +69,7 @@ def begin(path,shot,count=4):
                          AND is_best_so_far=1 AND cleanup_status='kept'""",(shot,)).fetchone()
         from steps import options
         limit = options(db,shot,"2").get("max_qc_rounds",direction.bounds(db))
-        if row["qc_round"]>=limit:
+        if limited(db,shot,"2") and row["qc_round"]>=limit:
             raise ValueError("budget exhausted")
         return db.execute("""INSERT INTO image_runs(shot,phase,round,ceiling,best,data)
             VALUES(?,?,?,?,?,?)""",(shot,phase,row["qc_round"]+1,limit,old[0] if old else None,
@@ -122,7 +123,8 @@ def settle(db,r,data,aid):
         steps.log(db,shot,"2","连续三轮没有改善，建议调整机位或提示词","event",{"best":aid,"round":r["round"]})
     db.execute("UPDATE shots SET qc_round=? WHERE id=?",(r["round"],shot))
     best=asset(db,shot,aid)
-    if r["round"]>=r["ceiling"]:
+    capped=limited(db,shot,"2")
+    if (r["round"]>=r["ceiling"] if capped else eligible and r["round"]>=2):
         if not best["hard_check_passed"]:
             return "review"
         db.execute("UPDATE asset_versions SET is_final_selected=0 WHERE shot_id=? AND asset_type='image'",(shot,))
@@ -203,7 +205,8 @@ def explanation(db,shot):
     r=db.execute("SELECT * FROM image_runs WHERE shot=? ORDER BY id DESC LIMIT 1",(shot,)).fetchone()
     if not r:
         return "找不到审查进度，请检查镜头状态。"
-    prefix=f"第 {r['round']}/{r['ceiling']} 轮 · "
+    capped=limited(db,shot,"2")
+    prefix=f"第 {r['round']}/{r['ceiling'] if capped else '∞'} 轮 · "
     last=db.execute("SELECT result FROM qc_reviews WHERE run=? ORDER BY revision DESC LIMIT 1",(r["id"],)).fetchone()
     if last and (error:=json.loads(last[0]).get("invalid")):
         return prefix+"模型回复无效，请检查接口格式。"+str(error)[:450]
@@ -211,13 +214,20 @@ def explanation(db,shot):
         return prefix+"候选检查尚未完成，请检查最近一次模型调用。"
     base=asset(db,shot,r["best"])
     reasons=[x["reason"] for x in json.loads(base["qc_feedback_json"] or "{}").values() if x.get("hard_fault")]
-    action="轮次已用完，可提高轮数继续或修改提示词。" if r["round"]>=r["ceiling"] else "请检查修复接口或修改提示词。"
+    action="轮次已用完，可提高轮数继续或修改提示词。" if capped and r["round"]>=r["ceiling"] else "请检查修复接口或修改提示词。"
     return prefix+f"版本 {base['version_no']} · #{base['id']}  "+action+" ".join(dict.fromkeys(reasons))
 
 
 def extend(db,shot,limit):
     run=db.execute("SELECT * FROM image_runs WHERE shot=? ORDER BY id DESC LIMIT 1",(shot,)).fetchone()
-    if not run or run["phase"]!="review" or run["round"]!=run["ceiling"] or limit<=run["ceiling"] or not run["best"]:
+    if not run:
+        return
+    if run["phase"] not in ("passed","review"):
+        db.execute("UPDATE image_runs SET ceiling=? WHERE id=?",(limit,run["id"]))
+        return
+    if run["phase"]!="review" or run["round"]<run["ceiling"] or not run["best"]:
+        return
+    if limited(db,shot,"2") and limit<=run["round"]:
         return
     if not db.execute("SELECT 1 FROM shots WHERE id=? AND status='IMAGE_REVIEW' AND final_id IS NULL",(shot,)).fetchone():
         return

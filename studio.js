@@ -391,7 +391,7 @@ function logs(){
 function panel(){
  const c=selected(),labels=['人工分镜确认','干净 Prompt 重写','图片最多审查几轮','允许视频 API 兜底','音色与听审','分离人声保留环境音']
  const val=[c.require_storyboard_approval??!!cfg.require_storyboard_approval,null,c.max_qc_rounds??cfg.max_qc_rounds,c.allow_cloud_video_fallback??false,null,c.separate??false][index]
- $('#panel').innerHTML='<div class="stack">'+(val!=null?line('<b>'+labels[index]+'</b>',state(val?'done':'skip',typeof val==='boolean'?(val?'开启':'关闭'):val+' 轮')):'')+
+ $('#panel').innerHTML='<div class="stack">'+([0,2,4,5].includes(index)?line('<b>审查轮数</b>',state(c.limit_rounds===false?'waiting':'done',c.limit_rounds===false?'不限 · 直到通过':'上限 '+(c.max_qc_rounds??cfg.max_qc_rounds??4)+' 轮')):'')+(index!==2&&val!=null?line('<b>'+labels[index]+'</b>',state(val?'done':'skip',typeof val==='boolean'?(val?'开启':'关闭'):val+' 轮')):'')+
  group(btn('config','只改此镜头'),btn('default','修改整个项目'),btn('reset','恢复项目设置'))+
  ([2,3].includes(index)?videoSettings():'')+
  (index===5?small('总装和硬检在本地使用 FFmpeg，无需填写 API。保留环境音需要先接入人声分离工具。'):'')+
@@ -706,15 +706,33 @@ function setConfig(data,scope=false){
 }
 function configure(scope){
  const def=project.defaults.find(x=>x.stage===stage()),c=scope?{...json(def?.options),enabled:def?.enabled!==0}:selected()
- const key=['require_storyboard_approval',null,'max_qc_rounds','allow_cloud_video_fallback',null,'separate'][index]
- const label=['人工分镜确认','','图片最多审查几轮','本地优先或自定义时，允许视频 API 兜底','','分离人声，保留环境音'][index]
- edit((scope?'整个项目':'只改此镜头')+' · '+titles[index],check('enabled','执行本步',c.enabled!==false)+(key?index===2?field('v',label,c[key]??cfg[key],'number','min="2" max="100" required'):check('v',label,c[key]??cfg[key]):'')+([0,4,5].includes(index)?field('rounds',index===5?'合成最多尝试几次':'最多审查几轮',c.max_qc_rounds??cfg.max_qc_rounds??4,'number','min="2" max="100" required'):'')+(index===2?small('2–100 轮。轮次耗尽后提高上限，保存并按播放可继续。每轮可能增加调用费用。'):'')+(index===3?select('scopePriority','先做哪些图片',priorities,c.image_priority||'all')+check('pause_video','图片合格后先暂停，等我按播放',!!c.pause_before_video):'')+small('关闭会跳过此步骤。后续缺少素材时需人工补充。'),f=>{
-  const options=key?{[key]:index===2?+f.v:!!f.v}:{}
-  if(f.rounds)options.max_qc_rounds=+f.rounds
+ const hasRounds=[0,2,4,5].includes(index)
+ const key=['require_storyboard_approval',null,null,'allow_cloud_video_fallback',null,'separate'][index]
+ const label=['人工分镜确认','','','本地优先或自定义时，允许视频 API 兜底','','分离人声，保留环境音'][index]
+ const cap=c.limit_rounds!==false
+ const rounds=hasRounds?card(check('limit_rounds','限制审查轮数',cap)+
+  '<div id="round-budget">'+field('rounds',index===5?'合成最多尝试几次':'最多审查几轮',c.max_qc_rounds??cfg.max_qc_rounds??4,'number','min="2" max="100" required')+small('可设 2–100 轮。')+'</div>'+
+  '<div id="round-warning" class="waiting">不限轮数 · 通过后继续。可能持续消耗额度和磁盘空间，可随时暂停。</div>'):''
+ edit((scope?'整个项目':'只改此镜头')+' · '+titles[index],check('enabled','执行本步',c.enabled!==false)+(key?check('v',label,c[key]??cfg[key]):'')+rounds+(index===3?select('scopePriority','先做哪些图片',priorities,c.image_priority||'all')+check('pause_video','图片合格后先暂停，等我按播放',!!c.pause_before_video):'')+small('关闭会跳过此步骤。后续缺少素材时需人工补充。'),f=>{
+  const options=key?{[key]:!!f.v}:{}
+  if(hasRounds){
+   options.limit_rounds=!!f.limit_rounds
+   options.max_qc_rounds=+f.rounds||c.max_qc_rounds||cfg.max_qc_rounds||4
+  }
   if(index===3){options.pause_before_video=!!f.pause_video;options.image_priority=f.scopePriority}
   if(options.allow_cloud_video_fallback&&(!confirm('确认允许本范围的视频云端兜底？')||!confirm('云端视频可能产生费用。再次确认保存授权？')))throw Error('未开启云视频')
   return setConfig({enabled:!!f.enabled,options,confirmed:!!options.allow_cloud_video_fallback},scope)
  })
+ if(hasRounds){
+  const toggle=form.elements.limit_rounds
+  const sync=()=>{
+   $('#round-budget').hidden=!toggle.checked
+   $('#round-warning').hidden=toggle.checked
+   form.elements.rounds.disabled=!toggle.checked
+  }
+  toggle.onchange=sync
+  sync()
+ }
 }
 function storage(){edit('存储管理',small('媒体目录 · '+(stats.storage?.ready?'可写':'请检查权限和剩余空间'))+btn('backup','备份数据库'))}
 

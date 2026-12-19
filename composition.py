@@ -14,6 +14,11 @@ from toolchain import canonical
 
 
 def save(db,episode,shot,recipe):
+    if shot:
+        pending=db.execute("""SELECT id FROM compositions WHERE shot=? AND state='pending'
+                            AND recipe=? ORDER BY id DESC LIMIT 1""",(shot,canonical(recipe))).fetchone()
+        if pending:
+            return pending[0]
     rev=db.execute("""SELECT coalesce(max(revision),0)+1 FROM compositions
                       WHERE episode=? AND shot IS ?""",(episode,shot)).fetchone()[0]
     return db.execute("""INSERT INTO compositions(episode,shot,revision,recipe,state,ceiling)
@@ -128,12 +133,15 @@ def run(path,cid):
         recipe=json.loads(row["recipe"])
         with connect(path) as db:
             validate(db,row)
+            import steps
+            unlimited=not steps.limited(db,row["shot"],"5")
             previous=db.execute("SELECT count(*) FROM composition_checks WHERE composition=?",(cid,)).fetchone()[0]
         for name,digest in recipe.get("hashes",{}).items():
             if assembly.digest(name)!=digest:
                 raise ValueError("source changed")
         render=assembly.shot if row["shot"] is not None else assembly.join
-        for attempt in range(previous+1,row["ceiling"]+1):
+        # Yield between unbounded attempts so that pause and shutdown stay effective.
+        for attempt in range(previous+1,previous+2 if unlimited else max(previous+1,row["ceiling"])+1):
             try:
                 output,sha=render(path,recipe,attempt)
                 report=assembly.measure(output,recipe["duration"],recipe["spoken"])
@@ -151,7 +159,12 @@ def run(path,cid):
                 validate(db,row)
                 db.execute("INSERT INTO composition_checks VALUES(?,?,?)",(cid,attempt,canonical(report)))
                 if report["errors"]:
-                    if attempt==row["ceiling"]:
+                    if unlimited and report.get("filename"):
+                        import workspace,os
+                        with workspace.directory() as root:
+                            os.unlink(report["filename"],dir_fd=root)
+                        return "retry_checks"
+                    if unlimited or attempt>=row["ceiling"]:
                         db.execute("UPDATE compositions SET state='hold' WHERE id=?",(cid,))
                         return "hold"
                     continue

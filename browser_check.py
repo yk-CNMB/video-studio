@@ -49,7 +49,7 @@ def check(folder):
             for step in (0,2,4,5):
                 p.click(f'.station[data-id="{step}"]')
                 click("config")
-                key="v" if step==2 else "rounds"
+                key="rounds"
                 p.fill(f'dialog [name="{key}"]',"12")
                 with p.expect_response(lambda r:"/settings/" in r.url) as reply:
                     p.click("#form button.primary")
@@ -57,6 +57,12 @@ def check(folder):
                 p.wait_for_selector("dialog",state="hidden")
                 click("config")
                 assert p.input_value(f'dialog [name="{key}"]')=="12"
+                p.uncheck('dialog [name="limit_rounds"]')
+                assert p.is_visible("#round-warning")
+                p.click("#form button.primary")
+                p.wait_for_selector("dialog",state="hidden")
+                click("config")
+                assert not p.is_checked('dialog [name="limit_rounds"]')
                 click("close")
             p.click('.station[data-id="2"]')
             click("workflow")

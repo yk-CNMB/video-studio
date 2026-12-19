@@ -389,6 +389,8 @@ def mount(app,path,rows,stream,reader):
     def configure(pid:int,stage:Stage,item:Config,sid:int|None=None):
         require(pid)
         allowed={"1A":{"require_storyboard_approval","max_qc_rounds"},"2":{"max_qc_rounds"},"3":{"allow_cloud_video_fallback","pause_before_video","image_priority"},"4":{"max_qc_rounds"},"5":{"separate","max_qc_rounds"}}
+        for key in ("1A","2","4","5"):
+            allowed[key].add("limit_rounds")
         if item.options.keys()-allowed.get(stage,set()):
             raise ValueError("设置不属于此步骤")
         for key,value in item.options.items():
@@ -409,9 +411,9 @@ def mount(app,path,rows,stream,reader):
             if not item.reset:
                 db.execute("INSERT INTO step_config VALUES(?,?,?,?,?)",(pid,sid,stage,item.enabled,json.dumps(item.options)))
             for shot in db.execute("SELECT id FROM shots WHERE project_id=? AND (? IS NULL OR id=?)",(pid,sid,sid)).fetchall():
-                if stage=="2" and not item.reset and item.enabled and "max_qc_rounds" in item.options:
+                if stage=="2" and (item.reset or item.enabled):
                     import quality
-                    quality.extend(db,shot[0],steps.options(db,shot[0],"2").get("max_qc_rounds",4))
+                    quality.extend(db,shot[0],direction.bounds(db,shot[0],"2"))
                 steps.advance(db,shot[0])
                 steps.log(db,shot[0],stage,"配置更新","event",item.model_dump())
 

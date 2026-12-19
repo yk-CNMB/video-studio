@@ -29,7 +29,7 @@ def initialize(path):
                       5: "005_render.sql", 6: "006_sources.sql", 7: "007_tools.sql",
                       8: "008_direction.sql", 9: "009_quality.sql", 10: "010_video.sql",
                       11: "011_casting.sql", 12: "012_composition.sql", 13: "013_workbench.sql",
-                      14: "014_feedback.sql", 15: "015_screening.sql", 16: "016_automation.sql", 17: "017_recipes.sql", 18: "018_studio.sql", 19: "019_reviews.sql", 20: "020_director.sql", 21: "021_model_context.sql", 22: "022_workflow_imports.sql", 23: "023_presets.sql", 24: "024_video_consent.sql", 25: "025_review_order.sql", 26: "026_competition.sql"}
+                      14: "014_feedback.sql", 15: "015_screening.sql", 16: "016_automation.sql", 17: "017_recipes.sql", 18: "018_studio.sql", 19: "019_reviews.sql", 20: "020_director.sql", 21: "021_model_context.sql", 22: "022_workflow_imports.sql", 23: "023_presets.sql", 24: "024_video_consent.sql", 25: "025_review_order.sql", 26: "026_competition.sql", 27: "027_rounds.sql"}
         if version > max(migrations):
             raise RuntimeError("Newer database detected")
         for target, filename in migrations.items():

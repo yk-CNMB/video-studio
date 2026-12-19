@@ -39,6 +39,10 @@ def options(db,sid,stage):
     return out
 
 
+def limited(db,sid,stage):
+    return not sid or options(db,sid,stage).get("limit_rounds",True)
+
+
 def stage_of(status):
     for prefix,name in (("STORYBOARD","1A"),("PROMPT","1B"),("IMAGE","2"),("VIDEO_REVIEW","4"),("AUDITION","4"),
                         ("VIDEO","3"),("AUDIO","4"),("VOICE","4")):

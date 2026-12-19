@@ -95,6 +95,10 @@ async def dispatch(path, kind, key, inputs, adapters, preset=None, *,review_shot
         prepared=dict(inputs,targets=hints)
         if "targets" not in inputs:
             prepared["instruction"]=inputs.get("instruction","")+"\n"+model_context.GUIDE
+    if kind in ("prompt","repair"):
+        import prompt_rules
+        target=hints.get("inpaint" if kind=="repair" else "image") or hints.get("image") or {}
+        prepared=dict(prepared,instruction=prepared.get("instruction","")+prompt_rules.visual_guide(target))
     if policy and policy["auto"]:
         import routing
         try:

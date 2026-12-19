@@ -13,7 +13,7 @@ from toolchain import canonical,dispatch
 
 def next_take(r,d,passed,feedback):
     d.update(clips=[],feedback=feedback)
-    if not passed and d["round"]<r["ceiling"]:
+    if not passed and (r.get("unlimited") or d["round"]<r["ceiling"]):
         d["round"]+=1
         return "speak"
     d.update(take=d["take"]+1,round=1,feedback="")
@@ -161,6 +161,9 @@ async def advance(path,aid,tools):
                 WHERE a.id=? AND a.revision=? AND s.needs_review=0""",(aid,r["revision"])).fetchone():
                 return "stale"
             try:
+                import steps
+                r["unlimited"]=not steps.limited(db,r["shot"],"4")
+                r["ceiling"]=steps.options(db,r["shot"],"4").get("max_qc_rounds",r["ceiling"])
                 phase=record(db,r,d,output)
                 d["attempt"]=0
             except ValueError as exc:

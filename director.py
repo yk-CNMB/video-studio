@@ -72,7 +72,8 @@ async def storyboard(path,segment,tools):
         report=json.loads(audit[0]) if audit else {}
         if report.get("checks"):
             champion=report.get("champion")
-            if report["round"]<d.bounds(db,sid,"1A"):
+            from steps import limited
+            if (report["round"]<d.bounds(db,sid,"1A") if limited(db,sid,"1A") else not passed):
                 db.execute("""UPDATE review_reports SET report=json_set(report,'$.next_round',?)
                               WHERE shot=? AND stage='1A' AND sample=?""",(report["round"]+1,sid,version))
                 prior=db.execute("SELECT board FROM direction_versions WHERE segment=? AND version=?",

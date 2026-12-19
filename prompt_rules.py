@@ -11,3 +11,28 @@ REPAIR = """
 先锁定上轮正确的身份、构图与相对位置，优先修复有证据的硬伤。局部修复只描述目标区域应有的外观，明确其他区域保持原样。
 若同类缺陷重复出现，检查是提示词矛盾、物体比例太小还是机位遮挡，换用另一可执行策略，不追加重复形容词。
 """
+
+
+def visual_guide(target):
+    """Use only the detected model family, never interpret model names as instructions."""
+    import re
+    name=str(target.get("model","")).lower()
+    common=("""
+    用一条简短的画面主旨决定删留。先排主体、数量和视线，再交代前中后景遮挡关系和光源方向。
+    多人时用画面左、右固定角色，把衣着、姿势、持物分别绑定；不要把所有人的属性放在同一串标签中。
+    复杂部件用整体与局部关系描述，例如 one brass lamp with a red switch embedded in its base。
+    同一画面只选一个视角与主要光源。不堆叠相互竞争的风格、镜头或泛化质量词。不要虚构人物、作者或触发词。
+    """)
+    if re.search(r"(?<![a-z])anima(?![a-z])",name):
+        style="Anima：用少量小写英文标签确定主体数量、外观、景别与风格；把空间位置、动作关系写成紧凑的英文句子。标签用空格替代下划线，不擅自提高权重。"
+    elif re.search(r"novel[ _-]?ai|(?<![a-z])nai(?![a-z])",name):
+        style="NovelAI：把场景和人数放在前面，按主体分组英文标签，用一句英文说明互动。只有单个提示词框时保留角色方位，禁用 SD 权重语法及虚构的分栏符。"
+    elif "flux" in name:
+        style="FLUX：使用连贯的自然语言，先明确主体和构图，再补材料质感、焦点和照明。用期望的可见效果替代否定语句，negative 留空。"
+    elif re.search(r"sd[ _-]?xl|stable[ _-]?diffusion[ _-]?xl",name):
+        style="SDXL：核心概念前置，主体外观与环境分别成组，使用清晰短语。只为反复出现的具体错误给出精简负面词，避免通用长清单。"
+    else:
+        style="未知模型使用简洁的自然语言，不添加特殊权重或控制符。"
+    if target.get("platform")=="ComfyUI" and "negative" not in target.get("inputs",[]):
+        style+="当前工作流没有负面词入口，negative 必须为空，将约束改写为可见特征。"
+    return common+style
