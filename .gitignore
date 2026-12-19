@@ -1,0 +1,12 @@
+.venv/
+*.db*
+*.sqlite*
+*.local/
+*.log
+__pycache__/
+.pytest_cache/
+media/
+.env*
+dist/
+deployment.toml
+studio_local.py

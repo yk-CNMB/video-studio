@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>映序 · 制片工作台</title><link rel="stylesheet" href="/studio.css"><script defer src="/studio.js"></script></head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 32 28" aria-hidden="true"><path fill="currentColor" d="M8 1h7L7 27H0zm10 0h14L24 27H10z"/><path fill="#101315" d="M19 9v10l8-5z"/></svg>映序 <small>STUDIO</small></div>
+<div id="devices"></div><button data-a="queue">队列</button></header>
+<div id="offline" role="status" hidden></div>
+<div id="layout"><aside id="rail"></aside><main><div id="crumb"></div><nav id="steps" aria-label="流水线进度"></nav>
+<div id="automatic" hidden></div><div id="desk"><div class="column"><section id="output"></section><section id="logs"></section></div>
+<section id="agent" hidden></section><details id="settings" open><summary>步骤设置</summary><div id="panel"></div></details></div>
+</main></div>
+<footer><button data-a="rail">项目</button><button data-a="anchor" data-id="output">产物</button><button data-a="screen-tab" id="agentTab" hidden>审片</button><button data-a="anchor" data-id="logs">日志</button><button data-a="anchor" data-id="settings">本步</button></footer>
+<dialog><div class="line"><h2></h2><button data-a="close" type="button" aria-label="关闭">×</button></div><form id="form"></form></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>
